@@ -13,8 +13,8 @@ import sys
 import urllib.request
 from collections import defaultdict
 
-from hud import (P, esc, open_svg, close_svg, panel, cut_panel, heading, prompt, stars, moon, petals,
-                 shade, mix, vivid)
+from hud import (P, esc, open_svg, close_svg, cut_panel, heading, prompt, stars, moon,
+                 shade, mix, vivid, slot)
 
 USER = os.environ.get("PROFILE_USER", "dakshkohli23")
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
@@ -133,8 +133,9 @@ def derive(u):
 
 # ------------------------------------------------------------------ stats
 def stats_svg(d):
-    W, H = 900, 486
-    s = open_svg(W, H, f"GitHub stats for {USER}") + panel(W, H) + heading(W, "stats", 2, "ステータス")
+    at = slot("stats")
+    W, H = at[2], at[3]
+    s = open_svg(W, H, f"GitHub stats for {USER}", at=at) + heading(W, "stats", 2, "ステータス")
     s += prompt(28, 78, f"gh stats --user {USER}")
     cards = [("TOTAL STARS", num(d["stars"]), "across all repos", P["cyan"]),
              ("CONTRIBUTIONS", num(d["total"]), "last 365 days", P["pink"]),
@@ -196,9 +197,10 @@ LV = {1: "#5a46e8", 2: "#8a4dff", 3: "#ff4fa3", 4: "#3ee6ff"}
 
 
 def city_svg(d):
-    W, H = 900, 520
+    at = slot("city")
+    W, H = at[2], at[3]
     DX, DY, S = 11.0, 5.2, .82
-    s = open_svg(W, H, f"Contribution skyline for {USER}") + panel(W, H) + heading(W, "contribution-city", 3, "ネオ東京")
+    s = open_svg(W, H, f"Contribution skyline for {USER}", at=at) + heading(W, "contribution-city", 3, "ネオ東京")
     s += prompt(28, 78, "render-city --last 365d", "one building per day")
     s += stars(34, 480, 90, 880, 230, seed=2) + moon(800, 142, 30)
     weeks = d["weeks"]
@@ -269,7 +271,6 @@ def city_svg(d):
     for i, c in enumerate(["#160f33", LV[1], LV[2], LV[3], LV[4]]):
         s += f'<rect x="{62 + i * 14}" y="{H - 29}" width="10" height="10" rx="2" fill="{c}"/>'
     s += f'<text x="140" y="{H - 20}" font-size="10" fill="{P["dim2"]}">skyscraper</text>'
-    s += petals(8, W, H, seed=14)
     return s + close_svg()
 
 
@@ -281,9 +282,9 @@ def datetime_pretty(iso):
 def quests_svg(d):
     repos = d["repo_nodes"][:5]
     rh = 34
-    H = 130 + rh * max(len(repos), 1) + 20
-    W = 900
-    s = open_svg(W, H, "Recently updated repositories") + panel(W, H) + heading(W, "quest-log", 6, "クエストログ")
+    at = slot("quest")
+    W, H = at[2], at[3]
+    s = open_svg(W, H, "Recently updated repositories", at=at) + heading(W, "quest-log", 6, "クエストログ")
     s += prompt(28, 78, "git log --recent --repos", "auto-updated")
     for i, r in enumerate(repos):
         y = 112 + i * rh
@@ -306,9 +307,10 @@ def quests_svg(d):
     return s + close_svg()
 
 
-def placeholder(name, num_, jp, h):
-    W = 900
-    s = open_svg(W, h, f"{name} — waiting for first sync") + panel(W, h) + heading(W, name, num_, jp)
+def placeholder(slot_name, name, num_, jp):
+    at = slot(slot_name)
+    W, h = at[2], at[3]
+    s = open_svg(W, h, f"{name} — waiting for first sync", at=at) + heading(W, name, num_, jp)
     s += prompt(28, 80, "sync --pending")
     s += (f'<text x="28" y="{h // 2 + 30}" font-size="13" fill="{P["dim"]}">awaiting first sync — run the '
           f'<tspan fill="{P["cyan"]}">Update profile</tspan> workflow (Actions tab) to light this panel up.</text>')
@@ -317,8 +319,8 @@ def placeholder(name, num_, jp, h):
 
 def main():
     if "--placeholder" in sys.argv:
-        for name, args in (("stats", ("stats", 2, "ステータス", 200)), ("city", ("contribution-city", 3, "ネオ東京", 200)),
-                           ("quest-log", ("quest-log", 6, "クエストログ", 200))):
+        for name, args in (("stats", ("stats", "stats", 2, "ステータス")), ("city", ("city", "contribution-city", 3, "ネオ東京")),
+                           ("quest-log", ("quest", "quest-log", 6, "クエストログ"))):
             with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
                 f.write(placeholder(*args))
         print("placeholder assets written")
