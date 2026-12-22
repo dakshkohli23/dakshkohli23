@@ -139,7 +139,7 @@ def project_card(idx, name, tag, color, desc, tech, locked):
 def stack():
     at = slot("stack")
     W, H = at[2], at[3]
-    s = open_svg(W, H, "Tech stack", at=at) + heading(W, "stack", 5, "スタック")
+    s = open_svg(W, H, "Tech stack", at=at) + heading(W, "stack", 6, "スタック")
     s += prompt(28, 80, "scan --loadout --top-level")
     for r, (label, col, chips) in enumerate(STACK):
         y = 108 + r * 46
@@ -176,7 +176,7 @@ def main():
     for i, (g, label, sub, col, fn) in enumerate(LINKS):
         save(fn, link_card(i, g, label, sub, col))
     save("bar-links", bar("bar-links", "links", 1, "リンク"))
-    save("bar-projects", bar("bar-projects", "projects", 4, "プロジェクト"))
+    save("bar-projects", bar("bar-projects", "projects", 5, "プロジェクト"))
     for i, p in enumerate(PROJECTS, 1):
         save(f"project-{i}", project_card(i, *p))
     save("stack", stack())

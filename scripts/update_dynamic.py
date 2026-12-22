@@ -135,7 +135,7 @@ def derive(u):
 def stats_svg(d):
     at = slot("stats")
     W, H = at[2], at[3]
-    s = open_svg(W, H, f"GitHub stats for {USER}", at=at) + heading(W, "stats", 2, "ステータス")
+    s = open_svg(W, H, f"GitHub stats for {USER}", at=at) + heading(W, "stats", 3, "ステータス")
     s += prompt(28, 78, f"gh stats --user {USER}")
     cards = [("TOTAL STARS", num(d["stars"]), "across all repos", P["cyan"]),
              ("CONTRIBUTIONS", num(d["total"]), "last 365 days", P["pink"]),
@@ -200,7 +200,7 @@ def city_svg(d):
     at = slot("city")
     W, H = at[2], at[3]
     DX, DY, S = 11.0, 5.2, .82
-    s = open_svg(W, H, f"Contribution skyline for {USER}", at=at) + heading(W, "contribution-city", 3, "ネオ東京")
+    s = open_svg(W, H, f"Contribution skyline for {USER}", at=at) + heading(W, "contribution-city", 4, "ネオ東京")
     s += prompt(28, 78, "render-city --last 365d", "one building per day")
     s += stars(34, 480, 90, 880, 230, seed=2) + moon(800, 142, 30)
     weeks = d["weeks"]
@@ -284,7 +284,7 @@ def quests_svg(d):
     rh = 34
     at = slot("quest")
     W, H = at[2], at[3]
-    s = open_svg(W, H, "Recently updated repositories", at=at) + heading(W, "quest-log", 6, "クエストログ")
+    s = open_svg(W, H, "Recently updated repositories", at=at) + heading(W, "quest-log", 7, "クエストログ")
     s += prompt(28, 78, "git log --recent --repos", "auto-updated")
     for i, r in enumerate(repos):
         y = 112 + i * rh
@@ -319,8 +319,8 @@ def placeholder(slot_name, name, num_, jp):
 
 def main():
     if "--placeholder" in sys.argv:
-        for name, args in (("stats", ("stats", "stats", 2, "ステータス")), ("city", ("city", "contribution-city", 3, "ネオ東京")),
-                           ("quest-log", ("quest", "quest-log", 6, "クエストログ"))):
+        for name, args in (("stats", ("stats", "stats", 3, "ステータス")), ("city", ("city", "contribution-city", 4, "ネオ東京")),
+                           ("quest-log", ("quest", "quest-log", 7, "クエストログ"))):
             with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
                 f.write(placeholder(*args))
         print("placeholder assets written")

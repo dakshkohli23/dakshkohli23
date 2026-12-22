@@ -25,6 +25,7 @@ ROWS = [  # name, item widths (sum 900), height (all multiples of 4 so scanlines
     ("header", [900], 380),
     ("bar-links", [900], 64),
     ("links", [225, 225, 225, 225], 84),
+    ("weather", [900], 192),  # live weather (built by weather.py, served from the `weather` branch)
     ("stats", [900], 488),
     ("city", [900], 520),
     ("bar-projects", [900], 64),
