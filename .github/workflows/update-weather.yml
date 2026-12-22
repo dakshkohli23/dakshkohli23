@@ -1,0 +1,43 @@
+name: Update weather
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    paths: ["scripts/weather.py", "scripts/hud.py", ".github/workflows/update-weather.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weather
+  cancel-in-progress: true
+
+jobs:
+  weather:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build weather panel
+        env:
+          WEATHER_CITY: ${{ vars.WEATHER_CITY || 'New Delhi' }}
+          WEATHER_COUNTRY: ${{ vars.WEATHER_COUNTRY || 'IN' }}
+          WEATHER_UNITS: ${{ vars.WEATHER_UNITS || 'celsius' }}
+        run: |
+          [ "$WEATHER_COUNTRY" = "-" ] && export WEATHER_COUNTRY=""
+          mkdir -p /tmp/out
+          python3 scripts/weather.py --out /tmp/out/weather.svg
+      - name: Publish to the weather branch
+        run: |
+          cd /tmp/out
+          git init -q -b weather
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add weather.svg
+          git commit -q -m "weather: $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push -q --force origin weather
