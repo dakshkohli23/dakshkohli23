@@ -18,7 +18,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-from hud import P, esc, open_svg, close_svg, cut_panel, heading, prompt, slot
+from hud import P, esc, open_svg, close_svg, cut_panel, heading, prompt, slot, finish
 
 CITY = os.environ.get("WEATHER_CITY") or "New Delhi"
 COUNTRY = os.environ.get("WEATHER_COUNTRY", "IN")
@@ -78,14 +78,23 @@ def fetch():
     f = get("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
         "latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 5,
         "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max",
         "temperature_unit": UNITS, "wind_speed_unit": "kmh"}))
     c, dly = f["current"], f["daily"]
     days = [dict(date=dly["time"][i], code=dly["weather_code"][i], hi=dly["temperature_2m_max"][i],
                  lo=dly["temperature_2m_min"][i], pop=dly["precipitation_probability_max"][i] or 0)
             for i in range(len(dly["time"]))]
+    aqi = None
+    try:  # air quality is a nice-to-have: never fail the whole panel because of it
+        aq = get("https://air-quality-api.open-meteo.com/v1/air-quality?" + urllib.parse.urlencode(
+            {"latitude": lat, "longitude": lon, "current": "us_aqi", "timezone": "auto"}))
+        aqi = aq["current"].get("us_aqi")
+    except Exception as e:  # noqa: BLE001
+        print("air quality unavailable:", e, file=sys.stderr)
     return dict(place=place, temp=c["temperature_2m"], feels=c["apparent_temperature"], hum=c["relative_humidity_2m"],
-                wind=c["wind_speed_10m"], code=c["weather_code"], day=bool(c["is_day"]), time=c["time"], days=days)
+                wind=c["wind_speed_10m"], code=c["weather_code"], day=bool(c["is_day"]), time=c["time"], days=days,
+                aqi=aqi, uv=(dly.get("uv_index_max") or [None])[0],
+                sunrise=dly["sunrise"][0][-5:], sunset=dly["sunset"][0][-5:])
 
 
 def demo(code, night):
@@ -94,7 +103,8 @@ def demo(code, night):
     days = [dict(date=(today + dt.timedelta(days=i)).isoformat(), code=codes[i], hi=31 - i, lo=21 - i, pop=[70, 20, 85, 10, 0][i])
             for i in range(5)]
     return dict(place="New Delhi, IN", temp=27.4, feels=29.1, hum=62, wind=11.3, code=code, day=not night,
-                time=dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), days=days)
+                time=dt.datetime.now().strftime("%Y-%m-%dT%H:%M"), days=days,
+                aqi=152, uv=4.2, sunrise="06:59", sunset="17:29")
 
 
 # ------------------------------------------------------------------ icons (centred on 0,0, about 70px wide)
@@ -159,50 +169,64 @@ def icon(kind, day, cx, cy, k=1.0):
 
 # ------------------------------------------------------------------ background effects
 def fx(kind, day, W, H, acc):
+    """Background effects for the current condition. Flat colours only; counts kept low for performance."""
     r = random.Random(11)
     o = []
     if kind in ("rain", "drizzle", "thunder"):
-        for _ in range({"drizzle": 30, "rain": 62, "thunder": 74}[kind]):
+        for _ in range({"drizzle": 18, "rain": 36, "thunder": 44}[kind]):
             xs, sp, ln = r.uniform(0, W + 50), r.uniform(240, 400), r.uniform(9, 16)
             dur = (H + 40) / sp
-            o.append(f'<path d="M0 0l1.6 -{ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.2, .45):.2f}" stroke-width="1">'
+            o.append(f'<path d="M0 0l1.6 -{ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.2, .45):.2f}">'
                      f'<animateTransform attributeName="transform" type="translate" from="{xs:.0f} -20" to="{xs - 40:.0f} {H + 20}" '
-                     f'dur="{dur:.2f}s" begin="-{r.uniform(0, dur):.2f}s" repeatCount="indefinite"/></path>')
+                     f'dur="{dur:.1f}s" begin="-{r.uniform(0, dur):.1f}s" repeatCount="indefinite"/></path>')
         if kind == "thunder":
             o.append(f'<rect width="{W}" height="{H}" fill="#cfe6ff" opacity="0"><animate attributeName="opacity" '
                      f'values="0;0;.14;0;.09;0;0" keyTimes="0;.5;.505;.52;.53;.545;1" dur="9s" repeatCount="indefinite"/></rect>')
     elif kind == "snow":
-        for _ in range(48):
+        for _ in range(30):
             x0, a, sp = r.uniform(0, W), r.uniform(10, 25), r.uniform(25, 50)
             dur = (H + 20) / sp
             o.append(f'<circle r="{r.uniform(1, 2.3):.1f}" fill="#fff" fill-opacity="{r.uniform(.4, .85):.2f}">'
                      f'<animateTransform attributeName="transform" type="translate" values="{x0:.0f} -8;{x0 + a:.0f} {H / 2:.0f};{x0 - a / 2:.0f} {H + 8}" '
-                     f'dur="{dur:.1f}s" begin="-{r.uniform(0, dur):.1f}s" repeatCount="indefinite"/></circle>')
-    if kind in ("clear", "partly") and day:
-        o.append(f'<radialGradient id="sunglow"><stop offset="0" stop-color="{P["yellow"]}" stop-opacity=".22"/>'
-                 f'<stop offset="1" stop-color="{P["yellow"]}" stop-opacity="0"/></radialGradient>'
-                 f'<circle cx="74" cy="{H - 54}" r="140" fill="url(#sunglow)"><animate attributeName="opacity" values=".7;1;.7" dur="7s" repeatCount="indefinite"/></circle>')
+                     f'dur="{dur:.0f}s" begin="-{r.uniform(0, dur):.0f}s" repeatCount="indefinite"/></circle>')
+    if kind in ("clear", "partly") and day:  # sun halo = 3 flat translucent rings
+        for rad, op in ((150, .04), (110, .06), (74, .09)):
+            o.append(f'<circle cx="74" cy="{H - 54}" r="{rad}" fill="{P["yellow"]}" opacity="{op}"/>')
     if kind in ("clear", "partly") and not day:
-        for _ in range(46):
+        for _ in range(28):
             d, b = r.uniform(2, 5), -r.uniform(0, 4)
             o.append(f'<circle cx="{r.uniform(0, W):.0f}" cy="{r.uniform(0, H):.0f}" r="{r.choice([.7, .9, 1.2])}" fill="#fff" opacity=".5">'
-                     f'<animate attributeName="opacity" values=".1;.9;.1" dur="{d:.1f}s" begin="{b:.1f}s" repeatCount="indefinite"/></circle>')
+                     f'<animate attributeName="opacity" values=".1;.9;.1" dur="{d:.0f}s" begin="{b:.0f}s" repeatCount="indefinite"/></circle>')
     if kind in ("cloud", "partly", "fog", "drizzle", "rain", "thunder", "snow"):
-        for i in range(5):
-            y, rx, ry = r.uniform(10, H - 10), r.uniform(80, 160), r.uniform(14, 28)
+        for i in range(4):
+            rx, ry = r.uniform(80, 160), r.uniform(14, 26)
+            y = r.uniform(ry + 6, H - ry - 6)
             dur = r.uniform(70, 120)
             o.append(f'<ellipse rx="{rx:.0f}" ry="{ry:.0f}" fill="#b9aee8" opacity="{.09 if kind in ("cloud", "fog") else .05}">'
                      f'<animateTransform attributeName="transform" type="translate" from="-200 {y:.0f}" to="{W + 200} {y:.0f}" '
                      f'dur="{dur:.0f}s" begin="-{r.uniform(0, dur):.0f}s" repeatCount="indefinite"/></ellipse>')
-    return (f'<linearGradient id="fxg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000"/><stop offset=".14" stop-color="#fff"/>'
-            f'<stop offset=".86" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>'
-            f'<mask id="fxm" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}"><rect width="{W}" height="{H}" fill="url(#fxg)"/></mask>'
-            f'<g mask="url(#fxm)" pointer-events="none">{"".join(o)}</g>')
+    return f'<g class="wx" pointer-events="none" stroke-width="1">{"".join(o)}</g>'
 
 
 # ------------------------------------------------------------------ panel
 def num(v):
     return f"{round(v):d}"
+
+
+AQI_BANDS = [(50, "Good", "#c6ff34"), (100, "Moderate", "#ffd84d"), (150, "Sensitive", "#ff9f43"),
+             (200, "Unhealthy", "#ff4f6d"), (300, "V.Unhealthy", "#c4a7ff"), (10 ** 9, "Hazardous", "#ff4fa3")]
+UV_BANDS = [(2.99, "Low", "#c6ff34"), (5.99, "Moderate", "#ffd84d"), (7.99, "High", "#ff9f43"),
+            (10.99, "V.High", "#ff4f6d"), (10 ** 9, "Extreme", "#c4a7ff")]
+
+
+def band(v, bands):
+    return next((lab, col) for lim, lab, col in bands if v <= lim)
+
+
+def chip(x, y, text, color):
+    w = len(text) * 6.7 + 16
+    return (f'<rect x="{x}" y="{y}" width="{w:.0f}" height="20" rx="3" fill="{color}" fill-opacity=".12" stroke="{color}" stroke-opacity=".8"/>'
+            f'<text x="{x + 8}" y="{y + 14}" font-size="10.5" letter-spacing=".5" fill="{color}">{esc(text)}</text>')
 
 
 def build(d):
@@ -214,11 +238,18 @@ def build(d):
     s = open_svg(W, H, f"Live weather in {d['place']}: {en}, {num(d['temp'])}{unit}", at=at)
     s += fx(kind, d["day"], W, H, acc)
     s += heading(W, "weather", 2, "天気")
-    s += prompt(28, 78, f'weather --city "{d["place"]}" --live', f'updated {d["time"][-5:]} local time')
+    extra = f' · rise {d["sunrise"]} · set {d["sunset"]}' if d.get("sunrise") else ""
+    s += prompt(28, 78, f'weather --city "{d["place"]}" --live', f'updated {d["time"][-5:]} local{extra}')
     # current conditions
     s += icon(kind, d["day"], 72, 140, 1.2)
     s += (f'<text x="136" y="144" font-size="52" class="b" fill="{acc}" filter="url(#glow2)">{num(d["temp"])}'
           f'<tspan font-size="24" dy="-18">{unit}</tspan></text>')
+    if d.get("aqi") is not None:
+        lab, col = band(d["aqi"], AQI_BANDS)
+        s += chip(262, 104, f'AQI {num(d["aqi"])} · {lab}', col)
+    if d.get("uv") is not None:
+        lab, col = band(d["uv"], UV_BANDS)
+        s += chip(262, 130, f'UV {d["uv"]:.0f} · {lab}', col)
     s += (f'<text x="138" y="164" font-size="13" fill="{P["text"]}">{esc(en)}'
           f'<tspan dx="8" font-size="12" fill="{P["dim"]}">{esc(jp)}</tspan></text>')
     s += (f'<text x="138" y="182" font-size="10.5" fill="{P["dim"]}">feels {num(d["feels"])}° · humidity {num(d["hum"])}% · '
@@ -247,7 +278,7 @@ def main():
     else:
         d = fetch()
     with open(out, "w", encoding="utf-8") as f:
-        f.write(build(d))
+        f.write(finish(build(d)))
     kind, en, _ = cond(d["code"])
     print(f"wrote {out}: {d['place']} {num(d['temp'])}° {en}")
 

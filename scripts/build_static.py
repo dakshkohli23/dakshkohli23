@@ -8,7 +8,7 @@ import os
 import textwrap
 
 from hud import (P, esc, open_svg, close_svg, cut_panel, heading, prompt, stars, moon, torii,
-                 ridges, typed, cursor, weather_label, storm_fx, slot)
+                 ridge_back, ridge_front, ridges, typed, cursor, weather_label, storm_fx, slot, finish)
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
 os.makedirs(OUT, exist_ok=True)
@@ -55,7 +55,7 @@ STACK = [  # label, colour, chips   (5 rows fit the layout)
 
 def save(name, svg):
     with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
-        f.write(svg)
+        f.write(finish(svg))
 
 
 def header():
@@ -67,8 +67,9 @@ def header():
     s += (f'<path d="M300 {H} L300 352 L430 326 L560 292 L650 322 L745 236 L840 312 L900 290 L900 {H} Z" '
           f'fill="{P["violet"]}" opacity=".18"/>')
     s += torii(690, 238, 1.0)
-    s += ridges(W, H, 292)
-    s += storm_fx(W, H)
+    s += ridge_back(W, H, 292)
+    s += storm_fx(W, H)        # sky effects, hidden at the bottom by the front ridge
+    s += ridge_front(W, H, 292)
     # top status bar
     s += (f'<text x="28" y="30" font-size="11" letter-spacing="1.5" fill="{P["cyan"]}" opacity=".85">'
           f'SYS://ANIPULSE // NODE:DAKSH</text>')
@@ -77,10 +78,11 @@ def header():
           f'ONLINE · ALL SYSTEMS NOMINAL</text>'
           f'<circle cx="866" cy="26.5" r="4" fill="{P["lime"]}"><animate attributeName="opacity" values="1;.25;1" '
           f'dur="1.8s" repeatCount="indefinite"/></circle>')
-    s += f'<rect x="28" y="44" width="{W - 56}" height="1" fill="url(#hl)"/>'
+    s += f'<rect x="28" y="44" width="{W - 56}" height="1" fill="{P["line"]}"/>'
     s += prompt(28, 84, "whoami")
-    s += (f'<text x="26" y="154" font-size="64" class="b" letter-spacing="2" fill="url(#tg)" filter="url(#glow)">'
-          f'{esc(NAME)}</text>')
+    first, last = NAME.split(" ", 1)
+    s += (f'<text x="26" y="154" font-size="64" class="b" letter-spacing="2" fill="{P["pink"]}" filter="url(#glow)">'
+          f'{esc(first)} <tspan fill="{P["cyan"]}">{esc(last)}</tspan></text>')
     s += (f'<text x="28" y="186" font-size="16" letter-spacing="5" fill="{P["pink"]}">{esc(NAME_JP)}'
           f'<tspan dx="16" font-size="12" letter-spacing="1" fill="{P["dim"]}">// フロントエンド開発者</tspan></text>')
     c, d = P["cyan"], P["text"]
@@ -166,7 +168,7 @@ def footer():
     s += prompt(28, 36, "exit")
     s += (f'<text x="28" y="60" font-size="13" fill="{P["dim"]}">connection to <tspan fill="{P["cyan"]}">{USER}</tspan> closed. '
           f'<tspan fill="{P["dim2"]}">// EOF</tspan></text>')
-    s += (f'<text x="28" y="98" font-size="26" class="b" fill="url(#tg)" filter="url(#glow2)">また次のクエストで</text>'
+    s += (f'<text x="28" y="98" font-size="26" class="b" fill="{P["pink"]}" filter="url(#glow2)">また次のクエストで</text>'
           f'<text x="28" y="118" font-size="11" letter-spacing="1" fill="{P["dim"]}">// see you in the next quest</text>')
     return s + close_svg()
 

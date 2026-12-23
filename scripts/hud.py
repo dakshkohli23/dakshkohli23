@@ -5,6 +5,7 @@ synchronised weather layer, so stacked in the README they read as a single seaml
 """
 import os
 import random
+import re
 from xml.sax.saxutils import escape as _esc
 
 # PREVIEW=1 skips the "typing" animations so static renderers show final text.
@@ -52,16 +53,25 @@ def esc(s):
     return _esc(str(s), {'"': "&quot;"})
 
 
-DEFS = f"""
-<filter id="glow" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<filter id="glow2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-<linearGradient id="tg" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="{P['pink']}"/><stop offset=".55" stop-color="{P['violet']}"/><stop offset="1" stop-color="{P['cyan']}"/></linearGradient>
-<linearGradient id="hl" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="{P['cyan']}" stop-opacity=".85"/><stop offset=".35" stop-color="{P['line']}"/><stop offset="1" stop-color="{P['line']}" stop-opacity=".15"/></linearGradient>
-<linearGradient id="cloudg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="760"><stop offset="0" stop-color="#150a33" stop-opacity=".85"/><stop offset="1" stop-color="#150a33" stop-opacity="0"/></linearGradient>
-<radialGradient id="moon" cx=".4" cy=".38" r=".7"><stop offset="0" stop-color="#fff4fa"/><stop offset=".6" stop-color="#ffc2e0"/><stop offset="1" stop-color="#ff7ab8"/></radialGradient>
-<radialGradient id="moonglow"><stop offset="0" stop-color="{P['pink']}" stop-opacity=".45"/><stop offset="1" stop-color="{P['pink']}" stop-opacity="0"/></radialGradient>
-<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#fff" opacity=".03"/></pattern>
-"""
+SCANLINES = False  # set True to bring back the faint CRT scanline texture
+
+DEFS = (
+    '<filter id="glow" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="3.2" result="b"/>'
+    '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+    '<filter id="glow2" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.6" result="b"/>'
+    '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>'
+    + ('<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="1" fill="#fff" opacity=".03"/></pattern>'
+       if SCANLINES else ''))
+
+SCAN = '<rect width="100%" height="100%" fill="url(#scan)"/>' if SCANLINES else ''
+# prefers-reduced-motion: hide the weather layers (class "wx") for people who ask for less motion
+BASE_CSS = '.b{font-weight:700}@media (prefers-reduced-motion:reduce){.wx{display:none}}'
+
+
+def finish(svg):
+    """Minify: drop the newlines/indentation used while generating."""
+    return re.sub(r"\n\s*", "", svg)
+
 
 _CUR = None
 
@@ -72,8 +82,8 @@ def open_svg(w, h, title, css="", at=None):
     assert (_CUR[2], _CUR[3]) == (w, h), f"{title}: {w}x{h} does not match layout slot {_CUR[2:]}"
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
             f'role="img" aria-label="{esc(title)}"><title>{esc(title)}</title><defs>{DEFS}</defs>'
-            f'<style>text{{font-family:{FONT}}}.b{{font-weight:700}}{css}</style>'
-            f'<rect width="{w}" height="{h}" fill="{P["bg"]}"/><rect width="{w}" height="{h}" fill="url(#scan)"/>')
+            f'<style>text{{font-family:{FONT}}}{BASE_CSS}{css}</style>'
+            f'<rect width="{w}" height="{h}" fill="{P["bg"]}"/>{SCAN}')
 
 
 def close_svg():
@@ -145,8 +155,9 @@ def panel(w, h, brackets=True):
 def cut_panel(w, h, cut=16, stroke=None, dash=None, fill=None):
     d = f"M.5 .5 H{w - cut} L{w - .5} {cut} V{h - .5} H.5 Z"
     da = f' stroke-dasharray="{dash}"' if dash else ""
+    scan = f'<path d="{d}" fill="url(#scan)"/>' if SCANLINES else ""
     return (f'<path d="{d}" fill="{fill or P["bg"]}" stroke="{stroke or P["line"]}"{da}/>'
-            f'<path d="{d}" fill="url(#scan)"/>'
+            f'{scan}'
             f'<path d="M{w - cut} .5 L{w - .5} {cut}" stroke="{P["cyan"]}" stroke-width="1.5"/>')
 
 
@@ -154,7 +165,8 @@ def heading(w, name, num, jp, y=40):
     return (f'<text x="28" y="{y}" font-size="20" class="b" fill="{P["text"]}"><tspan fill="{P["pink"]}">~/</tspan>{esc(name)}'
             f'<tspan dx="14" font-size="12" font-weight="400" fill="{P["dim"]}">{esc(jp)}</tspan></text>'
             f'<text x="{w - 28}" y="{y}" font-size="11" text-anchor="end" fill="{P["dim2"]}">// {num:02d}</text>'
-            f'<rect x="28" y="{y + 11}" width="{w - 56}" height="1.2" fill="url(#hl)"/>')
+            f'<rect x="28" y="{y + 11}" width="{w - 56}" height="1.2" fill="{P["line"]}"/>'
+            f'<rect x="28" y="{y + 11}" width="64" height="1.2" fill="{P["cyan"]}"/>')
 
 
 def prompt(x, y, cmd, comment=""):
@@ -176,12 +188,14 @@ def stars(n, x0, y0, x1, y1, seed=3):
 
 
 def moon(cx, cy, r=44):
-    return (f'<circle cx="{cx}" cy="{cy}" r="{r * 2.3:.0f}" fill="url(#moonglow)">'
-            f'<animate attributeName="opacity" values=".7;1;.7" dur="6s" repeatCount="indefinite"/></circle>'
-            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#moon)"/>'
-            f'<circle cx="{cx - r * .3:.0f}" cy="{cy - r * .2:.0f}" r="{r * .16:.0f}" fill="#ff7ab8" opacity=".25"/>'
-            f'<circle cx="{cx + r * .25:.0f}" cy="{cy + r * .3:.0f}" r="{r * .22:.0f}" fill="#ff7ab8" opacity=".2"/>'
-            f'<circle cx="{cx + r * .4:.0f}" cy="{cy - r * .35:.0f}" r="{r * .1:.0f}" fill="#ff7ab8" opacity=".25"/>')
+    """Flat moon: concentric translucent halos + a solid disc."""
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r * 2.2:.0f}" fill="{P["pink"]}" opacity=".05"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r * 1.7:.0f}" fill="{P["pink"]}" opacity=".08"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r * 1.3:.0f}" fill="{P["pink"]}" opacity=".13"><animate attributeName="opacity" values=".1;.18;.1" dur="6s" repeatCount="indefinite"/></circle>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="#ffd0e8"/>'
+            f'<circle cx="{cx - r * .3:.0f}" cy="{cy - r * .2:.0f}" r="{r * .16:.0f}" fill="#ff7ab8" opacity=".3"/>'
+            f'<circle cx="{cx + r * .25:.0f}" cy="{cy + r * .3:.0f}" r="{r * .22:.0f}" fill="#ff7ab8" opacity=".25"/>'
+            f'<circle cx="{cx + r * .4:.0f}" cy="{cy - r * .35:.0f}" r="{r * .1:.0f}" fill="#ff7ab8" opacity=".3"/>')
 
 
 def torii(x, y, s=1.0, color="#1b0f3f", accent=None):
@@ -192,15 +206,23 @@ def torii(x, y, s=1.0, color="#1b0f3f", accent=None):
     return (f'<g transform="translate({x} {y}) scale({s})"><g fill="{color}" stroke="{a}" stroke-opacity=".55" stroke-width="1">{body}</g></g>')
 
 
-def ridges(w, h, y0):
-    """Two layered mountain silhouettes across the bottom (front ridge = page bg, so slices stay seamless)."""
+def ridge_back(w, h, y0):
     k = w / 900
-    back = (f"M0 {h} L0 {y0 + 40} L{120 * k:.0f} {y0 + 5} L{210 * k:.0f} {y0 + 34} L{330 * k:.0f} {y0 - 30} "
-            f"L{450 * k:.0f} {y0 + 30} L{600 * k:.0f} {y0 - 10} L{760 * k:.0f} {y0 + 36} L{w} {y0 + 8} L{w} {h} Z")
-    front = (f"M0 {h} L0 {y0 + 62} L{160 * k:.0f} {y0 + 48} L{330 * k:.0f} {y0 + 68} L{520 * k:.0f} {y0 + 46} "
-             f"L{700 * k:.0f} {y0 + 66} L{w} {y0 + 50} L{w} {h} Z")
-    return (f'<path d="{back}" fill="{P["violet"]}" opacity=".16"/><path d="{front}" fill="{P["bg"]}"/>'
-            f'<path d="{front}" fill="none" stroke="{P["violet"]}" stroke-opacity=".35"/>')
+    d = (f"M0 {h} L0 {y0 + 40} L{120 * k:.0f} {y0 + 5} L{210 * k:.0f} {y0 + 34} L{330 * k:.0f} {y0 - 30} "
+         f"L{450 * k:.0f} {y0 + 30} L{600 * k:.0f} {y0 - 10} L{760 * k:.0f} {y0 + 36} L{w} {y0 + 8} L{w} {h} Z")
+    return f'<path d="{d}" fill="{P["violet"]}" opacity=".16"/>'
+
+
+def ridge_front(w, h, y0):
+    """Front ridge is filled with the page bg, so the slice bottom stays seamless."""
+    k = w / 900
+    d = (f"M0 {h} L0 {y0 + 62} L{160 * k:.0f} {y0 + 48} L{330 * k:.0f} {y0 + 68} L{520 * k:.0f} {y0 + 46} "
+         f"L{700 * k:.0f} {y0 + 66} L{w} {y0 + 50} L{w} {h} Z")
+    return f'<path d="{d}" fill="{P["bg"]}"/><path d="{d}" fill="none" stroke="{P["violet"]}" stroke-opacity=".35"/>'
+
+
+def ridges(w, h, y0):
+    return ridge_back(w, h, y0) + ridge_front(w, h, y0)
 
 
 # ---------- weather system ----------
@@ -225,6 +247,7 @@ def fade(pairs, scale=1.0, attr="opacity"):
 
 
 _PARTS = None
+N_RAIN, N_PETAL = 22, 12  # per page; each slice only renders the ones that cross it
 
 
 def _parts():
@@ -235,29 +258,29 @@ def _parts():
     r = random.Random(2026)
     K = .12  # rain slant
     rain, sak = [], []
-    for _ in range(55):
+    for _ in range(N_RAIN):
         xs = r.uniform(0, W_PAGE + K * TH)
         drift = K * (TH + 60)
         speed = r.uniform(650, 950)
         dur = (TH + 60) / speed
         ln = r.uniform(10, 18)
-        m = (f'<path d="M0 0l{K * ln:.1f} {-ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.10, .26):.2f}" stroke-width="1">'
+        m = (f'<path d="M0 0l{K * ln:.1f} {-ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.12, .28):.2f}">'
              f'<animateTransform attributeName="transform" type="translate" from="{xs:.0f} -30" to="{xs - drift:.0f} {TH + 30}" '
-             f'dur="{dur:.2f}s" begin="-{r.uniform(0, dur):.2f}s" repeatCount="indefinite"/></path>')
+             f'dur="{dur:.1f}s" begin="-{r.uniform(0, dur):.1f}s" repeatCount="indefinite"/></path>')
         rain.append((xs - drift - 10, xs + 10, m))
     cols = [P["pink"], "#ffb3d9", "#ff7ab8", "#ffd0e8"]
-    for _ in range(26):
+    for _ in range(N_PETAL):
         x0 = r.uniform(-20, W_PAGE)
         d = r.uniform(-120, 90)
         a = r.choice([-1, 1]) * r.uniform(60, 110)
         speed = r.uniform(45, 80)
         dur = (TH + 40) / speed
         sc = r.uniform(.6, 1.3)
-        path = f"M{x0:.0f} -12 C{x0 + a:.0f} {TH * .33:.0f} {x0 - a:.0f} {TH * .66:.0f} {x0 + d:.0f} {TH + 12}"
-        m = (f'<g opacity="{r.uniform(.4, .9):.2f}"><animateMotion dur="{dur:.1f}s" begin="-{r.uniform(0, dur):.1f}s" '
-             f'repeatCount="indefinite" path="{path}"/><g transform="scale({sc:.2f})"><path d="{PETAL}" fill="{r.choice(cols)}">'
+        path = f"M{x0:.0f} -12C{x0 + a:.0f} {TH * .33:.0f} {x0 - a:.0f} {TH * .66:.0f} {x0 + d:.0f} {TH + 12}"
+        m = (f'<g opacity="{r.uniform(.45, .9):.2f}"><animateMotion dur="{dur:.0f}s" begin="-{r.uniform(0, dur):.0f}s" '
+             f'repeatCount="indefinite" path="{path}"/><path transform="scale({sc:.2f})" d="{PETAL}" fill="{r.choice(cols)}">'
              f'<animateTransform attributeName="transform" type="rotate" from="0" to="{r.choice([360, -360])}" '
-             f'dur="{r.uniform(3, 6):.1f}s" repeatCount="indefinite"/></path></g></g>')
+             f'dur="{r.uniform(3, 6):.0f}s" repeatCount="indefinite"/></path></g>')
         sak.append((min(x0, x0 + d) - abs(a) - 12, max(x0, x0 + d) + abs(a) + 12, m))
     _PARTS = dict(rain=rain, sak=sak)
     return _PARTS
@@ -270,31 +293,28 @@ def weather(x0, y0, w, h):
     def sel(items):
         return "".join(m for lo, hi, m in items if hi >= x0 - 20 and lo <= x0 + w + 20)
 
-    return (f'<g transform="translate({-x0} {-y0})" pointer-events="none">'
-            f'{sel(parts["rain"])}{sel(parts["sak"])}</g>')
+    body = sel(parts["rain"]) + sel(parts["sak"])
+    if not body:
+        return ""
+    return f'<g class="wx" transform="translate({-x0} {-y0})" pointer-events="none" stroke-width="1">{body}</g>'
 
 
 def storm_fx(W, H):
-    """Header-only weather cycle: clouds + heavy rain + lightning, then snowfall. Fades out before the
-    bottom edge of the slice so it never leaves a visible seam."""
+    """Header-only weather cycle: clouds + rain + lightning, then snowfall. Flat colours only.
+    Draw it BEFORE the front ridge so the ridge (page-bg colour) hides it at the bottom: no seam."""
     r = random.Random(77)
     K = .12
-    out = (f'<linearGradient id="fbg" gradientUnits="userSpaceOnUse" x1="0" y1="{H * .6:.0f}" x2="0" y2="{H}">'
-           f'<stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>'
-           f'<mask id="fbm" maskUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}"><rect width="{W}" height="{H}" fill="url(#fbg)"/></mask>'
-           f'<linearGradient id="cloudh" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="{H}">'
-           f'<stop offset="0" stop-color="#1a0d3d" stop-opacity=".7"/><stop offset="1" stop-color="#1a0d3d" stop-opacity="0"/></linearGradient>')
     rain, snow = [], []
-    for _ in range(95):
+    for _ in range(64):
         xs = r.uniform(0, W + K * H)
         drift = K * (H + 60)
         speed = r.uniform(450, 700)
         dur = (H + 60) / speed
         ln = r.uniform(11, 20)
-        rain.append(f'<path d="M0 0l{K * ln:.1f} {-ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.3, .6):.2f}" stroke-width="1">'
+        rain.append(f'<path d="M0 0l{K * ln:.1f} {-ln:.0f}" stroke="#a8e0ff" stroke-opacity="{r.uniform(.3, .6):.2f}">'
                     f'<animateTransform attributeName="transform" type="translate" from="{xs:.0f} -30" to="{xs - drift:.0f} {H + 30}" '
                     f'dur="{dur:.2f}s" begin="-{r.uniform(0, dur):.2f}s" repeatCount="indefinite"/></path>')
-    for _ in range(55):
+    for _ in range(36):
         x0 = r.uniform(0, W)
         a = r.uniform(15, 40)
         speed = r.uniform(30, 60)
@@ -302,16 +322,15 @@ def storm_fx(W, H):
         snow.append(f'<circle r="{r.uniform(1, 2.5):.1f}" fill="#fff" fill-opacity="{r.uniform(.5, .9):.2f}">'
                     f'<animateTransform attributeName="transform" type="translate" '
                     f'values="{x0:.0f} -10;{x0 + a:.0f} {H / 3:.0f};{x0 - a:.0f} {2 * H / 3:.0f};{x0 + a / 2:.0f} {H + 10}" '
-                    f'dur="{dur:.1f}s" begin="-{r.uniform(0, dur):.1f}s" repeatCount="indefinite"/></circle>')
+                    f'dur="{dur:.0f}s" begin="-{r.uniform(0, dur):.0f}s" repeatCount="indefinite"/></circle>')
     bolt = ('<path d="M584 50 L562 104 L580 104 L552 176 L600 108 L581 108 L606 50 Z" fill="#e8f6ff" '
             f'filter="url(#glow2)" opacity="0">{fade(FLASH, .95)}</path>')
-    out += (f'<g mask="url(#fbm)" pointer-events="none">'
-            f'<rect width="{W}" height="{H}" fill="url(#cloudh)" opacity="0">{fade(CLOUD)}</rect>'
+    return (f'<g class="wx" pointer-events="none" stroke-width="1">'
+            f'<rect width="{W}" height="{H}" fill="#1a0d3d" opacity="0">{fade(CLOUD, .4)}</rect>'
             f'<g opacity="0">{fade(SNOW)}{"".join(snow)}</g>'
             f'<g opacity="0">{fade(RAIN)}{"".join(rain)}</g>'
             f'{bolt}'
             f'<rect width="{W}" height="{H}" fill="#cfe6ff" opacity="0">{fade(FLASH, .14)}</rect></g>')
-    return out
 
 
 def weather_label(x, y):

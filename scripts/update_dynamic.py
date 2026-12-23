@@ -14,7 +14,7 @@ import urllib.request
 from collections import defaultdict
 
 from hud import (P, esc, open_svg, close_svg, cut_panel, heading, prompt, stars, moon,
-                 shade, mix, vivid, slot)
+                 shade, mix, vivid, slot, finish)
 
 USER = os.environ.get("PROFILE_USER", "dakshkohli23")
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets")
@@ -27,7 +27,7 @@ query($login:String!){ user(login:$login){
   pullRequests{totalCount}
   repositories(ownerAffiliations:OWNER, isFork:false, privacy:PUBLIC, first:100, orderBy:{field:PUSHED_AT,direction:DESC}){
     totalCount
-    nodes{ name description pushedAt stargazerCount forkCount primaryLanguage{name color}
+    nodes{ name description pushedAt defaultBranchRef{ target{ ... on Commit{ messageHeadline } } } stargazerCount forkCount primaryLanguage{name color}
       languages(first:8, orderBy:{field:SIZE,direction:DESC}){ edges{ size node{ name color } } } }
   }
   contributionsCollection{ contributionCalendar{ totalContributions
@@ -70,13 +70,13 @@ def demo():
             d += dt.timedelta(days=1)
         weeks.append({"contributionDays": days})
     repos = [
-        dict(name="Diecast-Tracking", description="Diecast model car collection manager (PreTrack)", pushedAt=(today - dt.timedelta(days=1)).isoformat(),
+        dict(name="Diecast-Tracking", description="Diecast model car collection manager (PreTrack)", defaultBranchRef={"target": {"messageHeadline": "fix: sidebar nav active state"}}, pushedAt=(today - dt.timedelta(days=1)).isoformat(),
              stargazerCount=3, forkCount=0, primaryLanguage={"name": "JavaScript", "color": "#f1e05a"},
              languages={"edges": [{"size": 90, "node": {"name": "JavaScript", "color": "#f1e05a"}}, {"size": 30, "node": {"name": "CSS", "color": "#663399"}}, {"size": 20, "node": {"name": "HTML", "color": "#e34c26"}}]}),
-        dict(name="anipulse-theme", description="Shopify 2.0 theme for the Anipulse anime storefront", pushedAt=(today - dt.timedelta(days=3)).isoformat(),
+        dict(name="anipulse-theme", description="Shopify 2.0 theme for the Anipulse anime storefront", defaultBranchRef={"target": {"messageHeadline": "feat: toys hero crossfade slider"}}, pushedAt=(today - dt.timedelta(days=3)).isoformat(),
              stargazerCount=5, forkCount=1, primaryLanguage={"name": "Liquid", "color": "#67b8de"},
              languages={"edges": [{"size": 120, "node": {"name": "Liquid", "color": "#67b8de"}}, {"size": 60, "node": {"name": "CSS", "color": "#663399"}}, {"size": 40, "node": {"name": "JavaScript", "color": "#f1e05a"}}]}),
-        dict(name="vault", description="Invite-only streaming platform", pushedAt=(today - dt.timedelta(days=9)).isoformat(),
+        dict(name="vault", description="Invite-only streaming platform", defaultBranchRef={"target": {"messageHeadline": "feat: invite-only auth flow"}}, pushedAt=(today - dt.timedelta(days=9)).isoformat(),
              stargazerCount=1, forkCount=0, primaryLanguage={"name": "TypeScript", "color": "#3178c6"},
              languages={"edges": [{"size": 100, "node": {"name": "TypeScript", "color": "#3178c6"}}, {"size": 12, "node": {"name": "CSS", "color": "#663399"}}]}),
     ]
@@ -106,7 +106,8 @@ def derive(u):
             continue  # today may still be empty
         else:
             break
-    repos = u["repositories"]["nodes"]
+    # the profile repo itself only gets bot commits, so keep it out of stats + quest log
+    repos = [r for r in u["repositories"]["nodes"] if r["name"].lower() != USER.lower()]
     lang = defaultdict(lambda: [0, None])
     for r in repos:
         for e in r["languages"]["edges"]:
@@ -183,7 +184,7 @@ def stats_svg(d):
     for i, v in enumerate(wk):
         h = 3 if v == 0 else 6 + (v / mx) ** .7 * 50
         t = v / mx
-        col = P["line"] if v == 0 else mix(P["violet"], mix(P["pink"], P["cyan"], max(0, (t - .5) * 2)), min(1, t * 2))
+        col = P["line"] if v == 0 else LV[max(1, min(4, math.ceil(4 * t)))]  # flat level colours, same as the city
         s += (f'<rect x="{28 + i * pitch:.1f}" y="{base - h:.1f}" width="{pitch - 4:.1f}" height="{h:.1f}" rx="2" fill="{col}">'
               f'<animate attributeName="height" from="0" to="{h:.1f}" dur=".7s" begin="{i * .02:.2f}s" fill="freeze"/>'
               f'<animate attributeName="y" from="{base}" to="{base - h:.1f}" dur=".7s" begin="{i * .02:.2f}s" fill="freeze"/></rect>')
@@ -285,12 +286,13 @@ def quests_svg(d):
     at = slot("quest")
     W, H = at[2], at[3]
     s = open_svg(W, H, "Recently updated repositories", at=at) + heading(W, "quest-log", 7, "クエストログ")
-    s += prompt(28, 78, "git log --recent --repos", "auto-updated")
+    s += prompt(28, 78, "git log --recent --repos", "latest commit per repo, auto-updated")
     for i, r in enumerate(repos):
         y = 112 + i * rh
         if i % 2 == 0:
             s += f'<rect x="20" y="{y - 6}" width="{W - 40}" height="{rh - 4}" rx="4" fill="{P["bg2"]}"/>'
-        desc = (r["description"] or "—")
+        tgt = (r.get("defaultBranchRef") or {}).get("target") or {}
+        desc = tgt.get("messageHeadline") or r["description"] or "—"
         desc = desc if len(desc) <= 44 else desc[:43] + "…"
         name = r["name"] if len(r["name"]) <= 22 else r["name"][:21] + "…"
         pl = r["primaryLanguage"] or {"name": "—", "color": P["dim2"]}
@@ -322,14 +324,14 @@ def main():
         for name, args in (("stats", ("stats", "stats", 3, "ステータス")), ("city", ("city", "contribution-city", 4, "ネオ東京")),
                            ("quest-log", ("quest", "quest-log", 7, "クエストログ"))):
             with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
-                f.write(placeholder(*args))
+                f.write(finish(placeholder(*args)))
         print("placeholder assets written")
         return
     u = demo() if "--demo" in sys.argv else fetch()
     d = derive(u)
     for name, svg in (("stats", stats_svg(d)), ("city", city_svg(d)), ("quest-log", quests_svg(d))):
         with open(os.path.join(OUT, name + ".svg"), "w", encoding="utf-8") as f:
-            f.write(svg)
+            f.write(finish(svg))
     print(f"dynamic assets written ({d['total']} contributions, rank {d['rank']})")
 
 
